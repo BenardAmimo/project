@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import Modal from '../components/Modal';
 import CollapsibleSection from '../components/CollapsibleSection';
+import TermFeeCards from '../components/TermFeeCards';
 import { getStudents, getTerms, getClasses, getStudentFunds, createFundsForAllStudents } from '../api';
 
 const FUNDS_TYPES = ['FEES', 'SNACKS'];
@@ -8,15 +9,6 @@ const getList = (data, key) => {
   const candidates = [data?.[key], data?.data?.[key], data?.data, data];
   return candidates.find(Array.isArray) || [];
 };
-
-function formatCurrency(value) {
-  const number = Number(value ?? 0);
-  return new Intl.NumberFormat('en-KE', {
-    style: 'currency',
-    currency: 'KES',
-    maximumFractionDigits: 0,
-  }).format(number);
-}
 
 function FundsPage() {
   const [students, setStudents] = useState([]);
@@ -139,22 +131,7 @@ function FundsPage() {
 
       {selectedStudentId && (
         <CollapsibleSection title="Fee records" subtitle="All fee records for the selected student" defaultOpen>
-          <div className="grid-3">
-            {loading && <p>Loading…</p>}
-            {!loading && funds.length === 0 ? (
-              <div className="info-card">
-                <p>No fee records yet for this student.</p>
-              </div>
-            ) : funds.map((f) => (
-              <div key={f.fundsId} className="info-card">
-                <h3>{f.fundsType}</h3>
-                {f.termName && <p><strong>Term:</strong> {f.termName} {f.termYear}</p>}
-                <p><strong>Amount Due:</strong> {formatCurrency(f.amountDue)}</p>
-                <p><strong>Paid:</strong> {formatCurrency(f.amountPaid)}</p>
-                <p><strong>Balance:</strong> {formatCurrency(f.balance)}</p>
-              </div>
-            ))}
-          </div>
+          {loading ? <p>Loading…</p> : <TermFeeCards funds={funds} />}
         </CollapsibleSection>
       )}
 
@@ -186,13 +163,13 @@ function FundsPage() {
               value={form.termId}
               onChange={(e) => setForm({ ...form, termId: e.target.value })}
               required
-            >
+             >
               <option value="">Select a term</option>
-              {terms.map((t) => (
-                <option key={t.termId} value={t.termId}>
-                  {t.name} {t.year}
-                </option>
-              ))}
+               {terms.map((t) => (
+               <option key={t.id ?? t.termId} value={t.id ?? t.termId}>
+                {t.name} {t.year}
+               </option>
+             ))}
             </select>
           </label>
 

@@ -34,6 +34,10 @@ origin (without the `/api` path), for example `VITE_API_URL=http://localhost:808
 If it is not set, they derive the origin from `VITE_API_BASE_URL` by removing a
 trailing `/api`, then fall back to `http://localhost:8084`.
 
+During development, API requests go through Vite at `/backend`, which avoids
+browser mixed-content blocking when the frontend is opened through an HTTPS
+development tunnel. Restart `npm run dev` after changing the backend URL.
+
 ## Supplier, procurement, and academic pages
 
 - Supplier applications are public at `/suppliers/register`. Approved suppliers use `/home/supplier`.

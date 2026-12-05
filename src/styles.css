@@ -83,6 +83,29 @@ button:hover { background: #1d4ed8; transform: translateY(-1px); box-shadow: 0 1
 .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.term-fee-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; }
+.term-card { min-width: 0; padding: 16px; border: 1px solid #dbe3ef; border-radius: 16px; background: #fff; box-shadow: 0 6px 24px rgba(15,23,42,0.06); }
+.term-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.term-head h4 { margin: 0; color: #0f172a; }
+.term-badge { flex: 0 0 auto; padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; }
+.term-badge.paid { background: #e3f6ea; color: #1e7e34; }
+.term-badge.part { background: #fff1d6; color: #9a6400; }
+.term-badge.unpaid { background: #fde8e8; color: #b3261e; }
+.term-badge.over { background: #efe6fb; color: #6a3fb3; }
+.term-dates { margin: 12px 0 8px; color: #475569; }
+.term-bar { height: 9px; overflow: hidden; border-radius: 999px; background: #e7eaf0; }
+.term-fill { height: 100%; border-radius: inherit; transition: width 0.2s ease; }
+.term-fill.paid { background: #28a745; }
+.term-fill.part { background: #e0a100; }
+.term-fill.unpaid { background: #c4c9d4; }
+.term-fill.over { background: #8b5cf6; }
+.fee-lines { display: grid; gap: 4px; margin-top: 10px; }
+.fee-line { display: flex; justify-content: space-between; gap: 12px; color: #445; font-size: 0.9rem; }
+.term-foot { display: flex; justify-content: flex-end; margin-top: 12px; }
+.fee-payment-options { display: grid; gap: 0.75rem; }
+.fee-payment-option { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 0.75rem 1rem; border: 1px solid #ddd; border-radius: 8px; }
+.fee-payment-option.selected { border-color: #2e7d32; }
+.fee-payment-term { margin: 2px 0; color: #888; font-size: 0.85rem; }
 .metric-card, .info-card, .table-card { background: white; border-radius: 16px; padding: 16px; box-shadow: 0 6px 24px rgba(15,23,42,0.06); }
 .metric-card h3 { font-size: 24px; margin: 6px 0; }
 .metric-card.blue { border-top: 4px solid #2563eb; }

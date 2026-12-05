@@ -62,7 +62,8 @@ const ExamPeriodsPage = () => {
   const openCreate = () => { setForm(emptyForm); setEditingId(null); setError(''); setOpen(true); };
   const openEdit = (p) => {
     setForm({
-      version: p.version, name: p.name, examType: p.examType, termId: String(p.termId),
+      version: p.version, name: p.name, examType: p.examType,
+      termId: String(p.termId ?? p.term?.id ?? p.term?.termId ?? ''),
       startDate: p.startDate, endDate: p.endDate,
       windows: (Array.isArray(p.windows) ? p.windows : []).map((w) => ({
         ...w,
@@ -77,13 +78,33 @@ const ExamPeriodsPage = () => {
     setForm({ ...form, windows: form.windows.map((w, idx) => (idx === i ? { ...w, ...patch } : w)) });
 
   const selectedTerm = terms.find((term) =>
-    String(term.termId ?? term.id) === String(form.termId)
+    String(term.id ?? term.termId) === String(form.termId)
   );
   const termDates = termDateRange(selectedTerm);
+  const minDate = selectedTerm
+    ? [localDateString(), termDates.startDate].filter(Boolean).sort().pop()
+    : '';
+  const maxDate = termDates.endDate;
+  const hasSelectableTermRange = Boolean(
+    selectedTerm && termDates.startDate && maxDate && minDate <= maxDate
+  );
+  const endMinDate = [minDate, form.startDate].filter(Boolean).sort().pop();
+  const windowMinDate = [minDate, form.startDate].filter(Boolean).sort().pop();
+  const windowMaxDate = [maxDate, form.endDate].filter(Boolean).sort()[0];
+
+  useEffect(() => {
+    if (!hasSelectableTermRange || editingId != null || !form.termId ||
+        form.startDate || form.endDate) return;
+
+    setForm((current) => {
+      if (current.termId !== form.termId || current.startDate || current.endDate) return current;
+      return { ...current, startDate: minDate, endDate: maxDate };
+    });
+  }, [editingId, form.endDate, form.startDate, form.termId, hasSelectableTermRange, maxDate, minDate]);
 
   const setPeriodDate = (field, value) => {
-    if (value && !isDateWithinTerm(value, selectedTerm)) {
-      setError('Exam period dates must be within the selected term dates.');
+    if (value && (value < minDate || value > maxDate || !isDateWithinTerm(value, selectedTerm))) {
+      setError('Exam period dates must be today or later and within the selected term dates.');
       return;
     }
     setForm((current) => ({ ...current, [field]: value }));
@@ -91,9 +112,9 @@ const ExamPeriodsPage = () => {
   };
 
   const setExamWindowDate = (index, value) => {
-    if (value && (value < form.startDate || value > form.endDate ||
+    if (value && (value < windowMinDate || value > windowMaxDate ||
         !isDateWithinTerm(value, selectedTerm))) {
-      setError('Exam window dates must be within the exam period and selected term.');
+      setError('Exam window dates must be today or later and within the exam period and selected term.');
       return;
     }
     setWindow(index, { date: value });
@@ -104,9 +125,10 @@ const ExamPeriodsPage = () => {
     e.preventDefault();
     setError('');
     if (!selectedTerm ||
+        form.startDate < minDate || form.endDate < minDate ||
         !isDateWithinTerm(form.startDate, selectedTerm) ||
         !isDateWithinTerm(form.endDate, selectedTerm)) {
-      setError('Exam period dates must be within the selected term dates.');
+      setError('Exam period dates must be today or later and within the selected term dates.');
       return;
     }
     if (form.endDate < form.startDate) {
@@ -352,7 +374,7 @@ const ExamPeriodsPage = () => {
           <div key={p.examPeriodId} className="info-card">
             <h3>{p.name}</h3>
             <p><strong>Type:</strong> {p.examType?.replaceAll('_', ' ') || '—'}</p>
-            <p><strong>Term:</strong> {p.termName || terms.find((term) => String(term.termId ?? term.id) === String(p.termId))?.name || '—'}</p>
+            <p><strong>Term:</strong> {p.termName || terms.find((term) => String(term.id ?? term.termId) === String(p.termId))?.name || '—'}</p>
             <p><strong>Dates:</strong> {p.startDate || '—'} – {p.endDate || '—'}</p>
             <p><strong>Windows:</strong></p>
             <ul>{(Array.isArray(p.windows) ? p.windows : []).map((w, i) => (
@@ -371,17 +393,35 @@ const ExamPeriodsPage = () => {
           <label>Term
             <select value={form.termId} disabled={editingId != null}
               onChange={(e) => {
-                setForm({ ...form, termId: e.target.value, startDate: '', endDate: '', windows: [] });
+                const termId = e.target.value;
+                const term = terms.find((item) => String(item.id ?? item.termId) === termId);
+                const range = termDateRange(term);
+                const firstAllowedDate = range.startDate
+                  ? [localDateString(), range.startDate].sort().pop()
+                  : '';
+                const hasValidRange = Boolean(
+                  firstAllowedDate && range.endDate && firstAllowedDate <= range.endDate
+                );
+                setForm({
+                  ...form,
+                  termId,
+                  startDate: hasValidRange ? firstAllowedDate : '',
+                  endDate: hasValidRange ? range.endDate : '',
+                  windows: [],
+                });
                 setError('');
               }} required>
               <option value="">Select term</option>
               {terms.map((t) => (
-                <option key={t.termId ?? t.id} value={t.termId ?? t.id}>
+                <option key={t.id ?? t.termId} value={t.id ?? t.termId}>
                   {[t.name, t.year].filter(Boolean).join(' · ')}
                 </option>
               ))}
             </select>
             {!terms.length && <small>No terms are available. Create a term before adding an exam period.</small>}
+            {selectedTerm && !hasSelectableTermRange && (
+              <small role="alert">This term has no valid dates available from today onward. Update its start and end dates first.</small>
+            )}
           </label>
           <label>Type
             <select value={form.examType} onChange={(e) => setForm({ ...form, examType: e.target.value })}>
@@ -389,21 +429,21 @@ const ExamPeriodsPage = () => {
               <option value="END_TERM">END TERM</option>
             </select>
           </label>
-          <label>Start date <input type="date" min={termDates.startDate || undefined}
-            max={termDates.endDate || undefined} value={form.startDate}
-            onChange={(e) => setPeriodDate('startDate', e.target.value)} required disabled={!selectedTerm} /></label>
-          <label>End date <input type="date" min={form.startDate || termDates.startDate || undefined}
-            max={termDates.endDate || undefined} value={form.endDate}
-            onChange={(e) => setPeriodDate('endDate', e.target.value)} required disabled={!selectedTerm} /></label>
+          <label>Start date <input type="date" min={minDate || undefined}
+            max={maxDate || undefined} value={form.startDate}
+            onChange={(e) => setPeriodDate('startDate', e.target.value)} required disabled={!hasSelectableTermRange} /></label>
+          <label>End date <input type="date" min={endMinDate || undefined}
+            max={maxDate || undefined} value={form.endDate}
+            onChange={(e) => setPeriodDate('endDate', e.target.value)} required disabled={!hasSelectableTermRange} /></label>
 
           <p><strong>Exam windows</strong> (available date and time ranges; the generator places papers within these windows)</p>
           {form.windows.map((w, i) => (
             <div key={i} style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem' }}>
               <input type="date" value={w.date}
-                min={[localDateString(), form.startDate, termDates.startDate].filter(Boolean).sort().pop()}
-                max={form.endDate || termDates.endDate || undefined}
+                min={windowMinDate || undefined}
+                max={windowMaxDate || undefined}
                 onChange={(e) => setExamWindowDate(i, e.target.value)} required
-                disabled={!selectedTerm || !form.startDate || !form.endDate} />
+                disabled={!hasSelectableTermRange || !form.startDate || !form.endDate} />
               <input type="time" value={w.startTime}
                 min={w.date === localDateString() ? localTimeString() : undefined}
                 onChange={(e) => setWindow(i, { startTime: e.target.value })} required />
@@ -414,11 +454,14 @@ const ExamPeriodsPage = () => {
             </div>
           ))}
           <button type="button" className="secondary"
-            onClick={() => setForm({ ...form, windows: [...form.windows, { ...emptyWindow }] })}>+ Add window</button>
+            onClick={() => setForm({
+              ...form,
+              windows: [...form.windows, { ...emptyWindow, date: form.startDate }],
+            })}>+ Add window</button>
 
           <div className="modal-actions">
             <button type="button" className="secondary" onClick={() => setOpen(false)}>Cancel</button>
-            <button type="submit" disabled={saving || !selectedTerm}>{saving ? 'Saving…' : editingId != null ? 'Update' : 'Create'}</button>
+            <button type="submit" disabled={saving || !hasSelectableTermRange}>{saving ? 'Saving…' : editingId != null ? 'Update' : 'Create'}</button>
           </div>
         </form>
       </Modal>

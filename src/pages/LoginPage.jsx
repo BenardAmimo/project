@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { login } from '../api';
+import { API_BASE_URL, login } from '../api';
 
 function LoginPage({ onLoginSuccess }) {
   const [form, setForm] = useState({ email: '', password: '' });
@@ -64,7 +64,7 @@ function LoginPage({ onLoginSuccess }) {
       navigate(getLandingPage(userData.role || userData.roles?.[0] || ''));
     } catch (err) {
       const isNetworkError = !err.response;
-      const backendUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8084';
+      const backendUrl = API_BASE_URL || 'http://localhost:8084';
       setError(
         isNetworkError
           ? `Cannot reach backend at ${backendUrl}/login. Is your backend server running?`

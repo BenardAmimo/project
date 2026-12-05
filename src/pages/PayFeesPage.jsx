@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getStudents, getMyChildren, getStudentFunds, getPaymentStatus, payFees } from '../api';
+import TermFeeCards from '../components/TermFeeCards';
 
 const toStudentList = (payload, keys) => {
   if (Array.isArray(payload)) return payload;
@@ -66,6 +67,7 @@ function PayFeesPage({ user }) {
   const [message, setMessage] = useState('');
   const [checkoutRequestId, setCheckoutRequestId] = useState('');
   const [receiptNumber, setReceiptNumber] = useState('');
+  const outstandingDues = dues.filter((due) => Number(due.balance) > 0);
 
   useEffect(() => {
     let mounted = true;
@@ -155,7 +157,7 @@ function PayFeesPage({ user }) {
     setDuesError('');
     setSelectedFundsId(null);
     getStudentFunds(studentId)
-      .then((res) => setDues(toFundsList(res.data).filter((d) => Number(d.balance) > 0)))
+      .then((res) => setDues(toFundsList(res.data)))
       .catch((err) => setDuesError(requestError(err, 'Could not load fee balances for this student.')))
       .finally(() => setDuesLoading(false));
   };
@@ -367,58 +369,51 @@ function PayFeesPage({ user }) {
 
           {duesLoading && <p>Loading fee balances…</p>}
           {!duesLoading && duesError && <p style={{ color: '#c0392b' }}>{duesError}</p>}
-          {!duesLoading && !duesError && dues.length === 0 && (
+          {!duesLoading && !duesError && <TermFeeCards funds={dues} />}
+
+          {!duesLoading && !duesError && outstandingDues.length === 0 && dues.length > 0 && (
             <p>No outstanding fees for this student. Fully paid up.</p>
           )}
 
-          {!duesLoading && dues.length > 0 && (
-            <div style={{ display: 'grid', gap: '0.75rem' }}>
-              {(selectedDue ? [selectedDue] : dues).map((due) => (
-                <div
-                  key={due.fundsId}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    padding: '0.75rem 1rem',
-                    border: '1px solid',
-                    borderColor: selectedFundsId === due.fundsId ? '#2e7d32' : '#ddd',
-                    borderRadius: '8px',
-                  }}
-                >
-                  <div>
-                    <strong>{due.fundsType}</strong>
-                    {due.termName && (
-                      <p style={{ margin: 0, color: '#888', fontSize: '0.85rem' }}>
-                        {due.termName} {due.termYear}
+          {!duesLoading && !duesError && outstandingDues.length > 0 && (
+            <>
+              <h4>{selectedDue ? 'Selected fee' : 'Choose a fee to pay'}</h4>
+              <div className="fee-payment-options">
+                {(selectedDue ? [selectedDue] : outstandingDues).map((due) => (
+                  <div
+                    key={due.fundsId}
+                    className={`fee-payment-option${selectedFundsId === due.fundsId ? ' selected' : ''}`}
+                  >
+                    <div>
+                      <strong>{due.fundsType}</strong>
+                      {due.termName && <p className="fee-payment-term">{due.termName} {due.termYear}</p>}
+                      <p style={{ margin: 0, color: '#666' }}>
+                        Balance: {formatCurrency(due.balance)} of {formatCurrency(due.amountDue)}
                       </p>
+                    </div>
+                    {selectedDue ? (
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() => {
+                          setSelectedFundsId(null);
+                          setPaymentFormOpen(false);
+                          setStatus('idle');
+                          setMessage('');
+                        }}
+                        disabled={status === 'submitting' || status === 'pending'}
+                      >
+                        Choose another fee
+                      </button>
+                    ) : (
+                      <button type="button" onClick={() => openPayFor(due)}>
+                        {isParent ? 'Choose fee' : 'Pay'}
+                      </button>
                     )}
-                    <p style={{ margin: 0, color: '#666' }}>
-                      Balance: {formatCurrency(due.balance)} of {formatCurrency(due.amountDue)}
-                    </p>
                   </div>
-                  {selectedDue ? (
-                    <button
-                      type="button"
-                      className="secondary"
-                      onClick={() => {
-                        setSelectedFundsId(null);
-                        setPaymentFormOpen(false);
-                        setStatus('idle');
-                        setMessage('');
-                      }}
-                      disabled={status === 'submitting' || status === 'pending'}
-                    >
-                      Choose another fee
-                    </button>
-                  ) : (
-                    <button type="button" onClick={() => openPayFor(due)}>
-                      {isParent ? 'Choose fee' : 'Pay'}
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            </>
           )}
           {isParent && selectedDue && !paymentFormOpen && status !== 'pending' && status !== 'success' && (
             <button type="button" onClick={() => setPaymentFormOpen(true)} style={{ marginTop: '1rem' }}>

@@ -39,6 +39,95 @@
   box-shadow: none;
 }
 
+.school-feature .academic-calendar {
+  margin: 12px 0;
+  padding: 18px;
+  border: 1px solid #e2e2e2;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.academic-calendar-header,
+.academic-calendar-term-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.academic-calendar-header {
+  margin-bottom: 4px;
+}
+
+.academic-calendar-header h3,
+.academic-calendar-term-header h4 {
+  margin: 0;
+}
+
+.academic-calendar-term {
+  padding: 18px 0;
+}
+
+.academic-calendar-term + .academic-calendar-term {
+  border-top: 1px solid #eee;
+}
+
+.academic-calendar-status {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.academic-calendar-status.completed {
+  color: #166534;
+  background: #dcfce7;
+}
+
+.academic-calendar-status.active {
+  color: #1d4ed8;
+  background: #dbeafe;
+}
+
+.academic-calendar-status.upcoming,
+.academic-calendar-status.unavailable {
+  color: #475569;
+  background: #e5e7eb;
+}
+
+.academic-calendar-dates {
+  margin: 6px 0 8px;
+  color: #555;
+  font-size: 14px;
+}
+
+.academic-calendar-progress {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e5e7eb;
+}
+
+.academic-calendar-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  transition: width 0.2s ease;
+}
+
+.academic-calendar-progress-fill.completed {
+  background: #16a34a;
+}
+
+.academic-calendar-progress-fill.active {
+  background: #3b82f6;
+}
+
+.academic-calendar-progress-fill.upcoming,
+.academic-calendar-progress-fill.unavailable {
+  background: #9ca3af;
+}
+
 .school-feature .card header {
   display: flex;
   justify-content: space-between;

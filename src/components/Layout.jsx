@@ -19,7 +19,7 @@ const links = [
   { to: '/home/reports', label: 'Reports', roles: ['Super Admin', 'Admin', 'Teacher'] },
   { to: '/home/finance', label: 'Finance', roles: ['Super Admin', 'Admin'] },
   { to: '/home/pay-fees', label: 'Pay Fees', roles: ['Super Admin', 'Admin', 'Parent'] },
-  { to: '/home/profile', label: 'Profile', roles: ['Super Admin', 'Admin', 'Teacher', 'Parent', 'Staff'] },
+  { to: '/home/profile', label: 'Profile', roles: [] },
   { to: '/home/my-classes', label: 'My Classes', roles: ['Teacher'] },
   { to: '/home/funds', label: 'Funds', roles: ['Super Admin', 'Admin'] },
   { to: '/home/my-child', label: 'My Child', roles: ['Parent'] },
@@ -63,7 +63,9 @@ function Layout({ user, onLogout }) {
   const userRoles = getUserRoles(user);
   const normalizedRole = userRoles[0] || '';
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const navLinks = links.filter((link) => link.roles.some((role) => userRoles.includes(normalizeRole(role))));
+  const navLinks = links.filter(
+    (link) => link.roles.length === 0 || link.roles.some((role) => userRoles.includes(normalizeRole(role)))
+  );
 
   return (
     <div className="app-shell">

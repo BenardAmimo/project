@@ -29,13 +29,25 @@ function StudentsPage() {
     let mounted = true;
     setLoading(true);
 
-    Promise.all([getStudents(), getParents(), getClasses(), getUsers()])
+    // allSettled: one failing call no longer blocks the others, and the error names the one that failed.
+    Promise.allSettled([getStudents(), getParents(), getClasses(), getUsers()])
       .then(([studentsRes, parentsRes, classesRes, usersRes]) => {
         if (!mounted) return;
-        setStudents(getList(studentsRes.data, 'students'));
-        const parentList = getList(parentsRes.data, 'parents');
+
+        const failed = [
+          studentsRes.status === 'rejected' && 'students',
+          parentsRes.status === 'rejected' && 'parents',
+          classesRes.status === 'rejected' && 'classes',
+          usersRes.status === 'rejected' && 'users',
+        ].filter(Boolean);
+        setError(failed.length ? `Could not load: ${failed.join(', ')}.` : '');
+
+        const data = (r) => (r.status === 'fulfilled' ? r.value.data : null);
+
+        setStudents(getList(data(studentsRes), 'students'));
+        const parentList = getList(data(parentsRes), 'parents');
         const usersByEmail = new Map(
-          getList(usersRes.data, 'users')
+          getList(data(usersRes), 'users')
             .filter((user) => user?.email)
             .map((user) => [normalizeEmail(user.email), user])
         );
@@ -52,11 +64,7 @@ function StudentsPage() {
             ].some((account) => isAccountActive(account));
           })
           .map((parent) => String(parent.parentId ?? parent.id))));
-        setClasses(getList(classesRes.data, 'classes'));
-      })
-      .catch(() => {
-        setError('Could not load students, parents, or classes.');
-        setActiveParentIds(new Set());
+        setClasses(getList(data(classesRes), 'classes'));
       })
       .finally(() => mounted && setLoading(false));
 
