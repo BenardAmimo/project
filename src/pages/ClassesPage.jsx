@@ -261,6 +261,7 @@ function ClassesPage() {
         <div>
           <p className="eyebrow">Academics</p>
           <h2>Classes</h2>
+          <p className="muted">To add a student to a class or change their class, edit the student on the Students page.</p>
         </div>
         <button onClick={openCreateModal}>Add Class</button>
       </div>

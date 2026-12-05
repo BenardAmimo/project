@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { getStudents } from "../../api";
 import { academicApi as api } from "../../api/schoolApi";
 import { errorMessage } from "../../api/http";
 import { termDateRange } from "../../termDates";
@@ -307,30 +306,21 @@ function Grades() {
   );
 }
 
-async function loadStudents() {
-  const response = await getStudents();
-  const payload = response.data;
-  const list = [payload?.students, payload?.data?.students, payload?.data, payload]
-    .find(Array.isArray);
-  if (!list) throw new Error("Could not read the student list from the server.");
-  return list;
-}
-
 function Classes({ yearId }) {
   const grades = useLoad(api.gradeLevels);
-  const students = useLoad(loadStudents);
   const { data, error, reload } = useLoad(
     () => (yearId ? api.classrooms(yearId) : Promise.resolve([])),
     [yearId]
   );
   const [f, setF] = useState({ stream: "", gradeLevelId: "" });
-  const [enr, setEnr] = useState({ studentId: "", classRoomId: "" });
   const act = useAction();
-  const enrol = useAction();
   if (!yearId) return null;
   return (
-    <Card title="Classes and enrolment">
-      <Alert>{error || students.error || act.error}</Alert>
+    <Card title="Academic-year classes">
+      <Alert>{error || act.error}</Alert>
+      <p className="muted">
+        Assign a student to a class on the Students page. Class rosters are shown on the Classes page.
+      </p>
       <div className="row">
         <Field label="Grade">
           <select
@@ -370,53 +360,6 @@ function Classes({ yearId }) {
           <li key={c.id}>{c.name} <span className="muted">({c.grade})</span></li>
         ))}
       </ul>
-
-      <h4>Enrol a student</h4>
-      <div className="row">
-        <Field label="Student">
-          <select
-            value={enr.studentId}
-            disabled={students.loading || !students.data?.length}
-            onChange={(e) => setEnr({ ...enr, studentId: e.target.value })}
-          >
-            <option value="">
-              {students.loading ? "Loading students…" : students.data?.length ? "Select…" : "No students available"}
-            </option>
-            {students.data?.map((student) => (
-              <option key={student.studentId} value={student.studentId}>
-                {`${student.firstName || ""} ${student.lastName || ""}`.trim() || "Unnamed student"}
-                {student.studentId != null ? ` (ID: ${student.studentId})` : ""}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Class">
-          <select
-            value={enr.classRoomId}
-            onChange={(e) => setEnr({ ...enr, classRoomId: e.target.value })}
-          >
-            <option value="">Select…</option>
-            {data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </Field>
-        <button
-          disabled={enrol.busy || !enr.studentId || !enr.classRoomId}
-          onClick={() =>
-            enrol.run(
-              () =>
-                api.enroll({
-                  studentId: Number(enr.studentId),
-                  classRoomId: Number(enr.classRoomId),
-                }),
-              "Student enrolled"
-            )
-          }
-        >
-          Enrol
-        </button>
-      </div>
-      <Alert>{enrol.error}</Alert>
-      <Alert kind="ok">{enrol.ok}</Alert>
     </Card>
   );
 }

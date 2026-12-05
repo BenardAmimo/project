@@ -180,6 +180,7 @@ function StudentsPage() {
         <div>
           <p className="eyebrow">Academics</p>
           <h2>Students</h2>
+          <p className="muted">Choose a class when adding or editing a student. Class rosters appear on the Classes page.</p>
         </div>
         <button onClick={openCreateModal}>Add Student</button>
       </div>
