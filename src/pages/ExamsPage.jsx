@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import Modal from '../components/Modal';
 import {
   getExams, getExamPeriods, getAssignments, createExam, updateExam,
-  deleteExam, submitExam, reviewExam,
+  deleteExam, submitExam, reviewExam, getResultSheet,
 } from '../api';
 import { isFutureDateTime, localDateString, localTimeString } from '../examDateTime';
 import { explainExamConflict, getClassDailyLimit, listExamConflicts } from '../examSchedule';
@@ -28,6 +28,13 @@ const emptyForm = {
   version: null, name: '', assignmentId: '', examPeriodId: '',
   examDate: '', startTime: '', endTime: '', totalMarks: 100,
 };
+const hasRecordedResults = (sheet) =>
+  ['DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED'].includes(String(sheet?.resultsStatus || '').trim().toUpperCase()) ||
+  (Array.isArray(sheet?.rows) && sheet.rows.some((row) =>
+    row.resultId != null || row.absent === true ||
+    (row.marksObtained != null && row.marksObtained !== '')
+  ));
+const resultsEntryAvailable = (exam) => exam.examDate <= localDateString();
 
 const ExamsPage = ({ user }) => {
   const [searchParams] = useSearchParams();
@@ -42,6 +49,8 @@ const ExamsPage = ({ user }) => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [checkingResultsId, setCheckingResultsId] = useState(null);
+  const [resultsRecordedIds, setResultsRecordedIds] = useState(() => new Set());
   const role = String(user?.role ?? user?.roleName ?? '').trim().toUpperCase()
     .replace(/^ROLE_/, '').replace(/[\s-]+/g, '_');
   const canReschedule = role === 'ADMIN' || role === 'SUPER_ADMIN';
@@ -101,7 +110,7 @@ const ExamsPage = ({ user }) => {
   const openCreate = () => {
     setForm({ ...emptyForm, examPeriodId: periodId }); setEditingId(null); setError(''); setOpen(true);
   };
-  const openEdit = (e) => {
+  const showEdit = (e) => {
     if (!canReschedule) return;
     setForm({
       version: e.version, name: e.name, assignmentId: String(e.assignmentId),
@@ -109,6 +118,32 @@ const ExamsPage = ({ user }) => {
       startTime: hm(e.startTime), endTime: hm(e.endTime), totalMarks: e.totalMarks,
     });
     setEditingId(e.examId); setError(''); setOpen(true);
+  };
+
+  const openEdit = async (e) => {
+    if (!canReschedule) return;
+    const examKey = String(e.examId);
+    if (resultsRecordedIds.has(examKey)) return;
+    if (!resultsEntryAvailable(e)) {
+      showEdit(e);
+      return;
+    }
+
+    setCheckingResultsId(examKey);
+    setError('');
+    try {
+      const { data } = await getResultSheet(e.examId);
+      if (hasRecordedResults(data)) {
+        setResultsRecordedIds((current) => new Set(current).add(examKey));
+        setError('This exam has recorded results and cannot be rescheduled.');
+        return;
+      }
+      showEdit(e);
+    } catch (err) {
+      setError(errorMessage(err, 'Could not verify exam results. The schedule was not opened for editing.'));
+    } finally {
+      setCheckingResultsId(null);
+    }
   };
 
   const save = async (ev) => {
@@ -158,11 +193,19 @@ const ExamsPage = ({ user }) => {
       totalMarks: Number(form.totalMarks),
     };
     try {
+      if (editingId != null && currentExam && resultsEntryAvailable(currentExam)) {
+        const { data: resultSheet } = await getResultSheet(editingId);
+        if (hasRecordedResults(resultSheet)) {
+          setResultsRecordedIds((current) => new Set(current).add(String(editingId)));
+          setError('This exam has recorded results and cannot be rescheduled.');
+          return;
+        }
+      }
       editingId != null ? await updateExam(editingId, payload) : await createExam(payload);
       setOpen(false);
       await loadExams();
     } catch (err) {
-      setError(errorMessage(err, 'Could not save the exam.'));
+      setError(errorMessage(err, 'Could not verify exam results or save the exam.'));
     } finally {
       setSaving(false);
     }
@@ -255,8 +298,16 @@ const ExamsPage = ({ user }) => {
                     <button className="secondary" onClick={() => review(e, false)}>Reject</button>
                   </>}
                   {canReschedule && (
-                    <button className="secondary" onClick={() => openEdit(e)}>
-                      {locked(e) ? 'Reschedule' : 'Edit'}
+                    <button
+                      className="secondary"
+                      disabled={checkingResultsId !== null || resultsRecordedIds.has(String(e.examId))}
+                      onClick={() => openEdit(e)}
+                    >
+                      {checkingResultsId === String(e.examId)
+                        ? 'Checking results…'
+                        : resultsRecordedIds.has(String(e.examId))
+                          ? 'Results recorded'
+                          : locked(e) ? 'Reschedule' : 'Edit'}
                     </button>
                   )}
                   {!locked(e) && <>

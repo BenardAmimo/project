@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { moneyApi } from "../moneyApi";
-import { Card, Table, Pill, Err, Field, inputStyle, btn, kes, when, useLoad, useAct } from "./ui";
+import { procurementApi } from "../api/schoolApi";
+import { Card, Pill, Err, Field, inputStyle, btn, kes, when, useLoad, useAct } from "./ui";
 
 const TIER = { DIRECT: "One approval", QUOTES: "Needs procurement (quotes)", TENDER: "Needs procurement (formal tender)" };
 
@@ -39,7 +40,7 @@ function ExpenseRow({ e, suppliers, canApprove, act, busy }) {
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "8px 0" }}>
               <select style={inputStyle} value={pick.supplierId} onChange={(ev) => setPick({ ...pick, supplierId: ev.target.value })}>
                 <option value="">Supplier…</option>
-                {suppliers.filter((s) => s.active).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                {suppliers.map((s) => <option key={s.id} value={s.id}>{s.businessName}</option>)}
               </select>
               <input style={inputStyle} type="number" placeholder="Agreed price" value={pick.amount} onChange={(ev) => setPick({ ...pick, amount: ev.target.value })} />
               <button
@@ -88,11 +89,10 @@ function ExpenseRow({ e, suppliers, canApprove, act, busy }) {
 
 export default function ExpensesPage({ canApprove }) {
   const exps = useLoad(moneyApi.expenses);
-  const sups = useLoad(moneyApi.suppliers);
+  const sups = useLoad(() => procurementApi.suppliers("APPROVED"));
   const rules = useLoad(moneyApi.expenseRules);
   const { act, error, busy } = useAct(async () => { await Promise.all([exps.reload(), sups.reload()]); });
   const [f, setF] = useState({ title: "", description: "", category: "", estimatedAmount: "" });
-  const [s, setS] = useState({ name: "", contactPerson: "", phone: "", email: "", kraPin: "", active: true });
   const r = rules.data;
   const est = Number(f.estimatedAmount);
   const needsProcurement = !!r && est > 0 && est >= r.quotesFrom;
@@ -112,7 +112,8 @@ export default function ExpensesPage({ canApprove }) {
       <Err text={loadErrors.join(" · ")} />
       <p style={{ fontSize: 13, color: "#555" }}>
         This page is for routine, small purchases that need one approval. Anything that needs quotes or a
-        tender is handled in the <b>Purchases</b> tab, where suppliers apply, bid and are evaluated.
+        tender is handled in the <b>Purchases</b> tab, where suppliers register, bid and are evaluated.
+        Only approved suppliers from that list can be selected for direct purchases.
       </p>
 
       <Card title="New expense request">
@@ -139,31 +140,6 @@ export default function ExpensesPage({ canApprove }) {
       {(exps.data || []).map((e) => (
         <ExpenseRow key={e.id} e={e} suppliers={sups.data || []} canApprove={canApprove} act={act} busy={busy} />
       ))}
-
-      <Card title="Suppliers for direct purchases">
-        <p style={{ fontSize: 13, color: "#555" }}>
-          Suppliers for formal purchases register themselves and are approved in the Purchases tab. This list is only
-          for small, direct purchases from shops and local vendors.
-        </p>
-        <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "end" }}>
-          <Field label="Name"><input style={inputStyle} value={s.name} onChange={(e) => setS({ ...s, name: e.target.value })} /></Field>
-          <Field label="Contact"><input style={inputStyle} value={s.contactPerson} onChange={(e) => setS({ ...s, contactPerson: e.target.value })} /></Field>
-          <Field label="Phone"><input style={inputStyle} value={s.phone} onChange={(e) => setS({ ...s, phone: e.target.value })} /></Field>
-          <Field label="KRA PIN"><input style={inputStyle} value={s.kraPin} onChange={(e) => setS({ ...s, kraPin: e.target.value })} /></Field>
-          <button
-            style={btn()}
-            disabled={busy || !s.name}
-            onClick={() => act(async () => {
-              await moneyApi.saveSupplier(null, s);
-              setS({ name: "", contactPerson: "", phone: "", email: "", kraPin: "", active: true });
-            })}
-          >
-            Add supplier
-          </button>
-        </div>
-        <Table head={["Id", "Name", "Contact", "Phone", "KRA PIN"]} rows={(sups.data || []).map((x) => [x.id, x.name, x.contactPerson, x.phone, x.kraPin])} />
-        <p style={{ fontSize: 12, color: "#777" }}>After adding a supplier, set how they want to be paid in the Payment details tab (type Supplier, reference = the Id above).</p>
-      </Card>
     </div>
   );
 }

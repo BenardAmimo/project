@@ -1,17 +1,29 @@
 import { useMemo, useState, useEffect } from 'react';
 import Modal from '../components/Modal';
 import CollapsibleSection from '../components/CollapsibleSection';
-import { inviteUser, getUsers } from '../api';
+import { inviteUser, getUsers, resendInvite } from '../api';
+import { isAccountActive } from '../accountStatus';
+import { birthDatePayload, normalizePersonAge } from '../personAge';
+
+const emptyForm = {
+  firstName: '',
+  lastName: '',
+  email: '',
+  role: 'Admin',
+  enabled: false,
+  dateOfBirth: '',
+};
 
 function AdminPortalPage() {
   const [users, setUsers] = useState([]);
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
-  const [form, setForm] = useState({ firstName: '', lastName: '', email: '', role: 'Admin', enabled: false });
+  const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [warning, setWarning] = useState('');
   const [sending, setSending] = useState(false);
+  const [resendingEmail, setResendingEmail] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -27,7 +39,7 @@ function AdminPortalPage() {
           const r = (u.role || (Array.isArray(u.roles) ? u.roles[0] : u.roles) || u.roleName || '').toString().toLowerCase();
           return r.includes('admin');
         });
-        setUsers(admins);
+        setUsers(admins.map(normalizePersonAge));
       })
       .catch(() => {
         setError('Could not load users from backend.');
@@ -47,6 +59,22 @@ function AdminPortalPage() {
     ].join(' ').toLowerCase().includes(q));
   }, [search, users]);
 
+  const handleResend = async (user) => {
+    if (!user.email || resendingEmail) return;
+    setResendingEmail(user.email);
+    setError('');
+    setSuccess('');
+    setWarning('');
+    try {
+      await resendInvite(user.email);
+      setSuccess(`A new invite was sent to ${user.email}. Any earlier link no longer works.`);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not resend invite.');
+    } finally {
+      setResendingEmail(null);
+    }
+  };
+
   const handleInvite = async (e) => {
     e.preventDefault();
     setSending(true);
@@ -55,9 +83,9 @@ function AdminPortalPage() {
     setWarning('');
 
     try {
-      await inviteUser(form);
+      await inviteUser({ ...form, ...birthDatePayload(form.dateOfBirth) });
       setModalOpen(false);
-      setForm({ firstName: '', lastName: '', email: '', role: 'Admin' });
+      setForm(emptyForm);
       setSuccess('Invitation sent. Setup instructions were emailed to the invitee.');
       try {
         const refreshed = await getUsers();
@@ -66,7 +94,7 @@ function AdminPortalPage() {
           setUsers(list.filter((user) => {
             const role = (user.role || (Array.isArray(user.roles) ? user.roles[0] : user.roles) || user.roleName || '').toString().toLowerCase();
             return role.includes('admin');
-          }));
+          }).map(normalizePersonAge));
         }
       } catch (refreshError) {
         console.error('Admin invitation was sent, but the user roster could not be refreshed', refreshError);
@@ -76,7 +104,7 @@ function AdminPortalPage() {
       const message = err.response?.data?.message || err.message || 'Could not send invite';
       if (err.inviteStatusUnknown) {
         setModalOpen(false);
-        setForm({ firstName: '', lastName: '', email: '', role: 'Admin', enabled: false });
+        setForm(emptyForm);
         setWarning(`Could not confirm whether the invitation was sent to ${form.email}. Check the admin roster and email before trying again.`);
       } else {
         setError(message);
@@ -112,7 +140,9 @@ function AdminPortalPage() {
                 <th>Name</th>
                 <th>Email</th>
                 <th>Role</th>
+                <th>Age</th>
                 <th>Status</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -121,7 +151,19 @@ function AdminPortalPage() {
                   <td>{`${user.firstName || ''} ${user.lastName || ''}`.trim()}</td>
                   <td>{user.email}</td>
                   <td>{user.role}</td>
-                  <td><span className="status-pill">{user.status}</span></td>
+                  <td>{user.age ?? '—'}</td>
+                  <td><span className="status-pill">{isAccountActive(user) ? 'Active' : 'Invited'}</span></td>
+                  <td>
+                    {!isAccountActive(user) && (
+                      <button
+                        className="secondary"
+                        onClick={() => handleResend(user)}
+                        disabled={resendingEmail === user.email}
+                      >
+                        {resendingEmail === user.email ? 'Sending…' : 'Resend invite'}
+                      </button>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -134,6 +176,16 @@ function AdminPortalPage() {
           <input value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} placeholder="First name" required />
           <input value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} placeholder="Last name" required />
           <input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="Email" type="email" required />
+          <label>
+            Date of birth
+            <input
+              type="date"
+              value={form.dateOfBirth}
+              max={new Date().toISOString().split('T')[0]}
+              onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })}
+              required
+            />
+          </label>
           <input value={form.role} readOnly />
           <label className="checkbox-field">
             <input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} />

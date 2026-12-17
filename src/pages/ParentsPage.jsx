@@ -3,8 +3,9 @@ import Modal from '../components/Modal';
 import CollapsibleSection from '../components/CollapsibleSection';
 import { getParents, getUsers, createParent, updateParent, deleteParent, resendInvite } from '../api';
 import { isAccountActive } from '../accountStatus';
+import { birthDatePayload, getDateOfBirth, normalizePersonAge } from '../personAge';
 
-const emptyForm = { firstName: '', lastName: '', email: '', phoneNumber: '', gender: '', age: '' };
+const emptyForm = { firstName: '', lastName: '', email: '', phoneNumber: '', gender: '', dateOfBirth: '' };
 
 const getList = (data, key) => {
   const candidates = [data?.[key], data?.data?.[key], data?.data, data?.[key]?.data, data];
@@ -29,17 +30,7 @@ const normalizeParents = (raw, usersByEmail = new Map()) =>
     if (gender && typeof gender !== 'string') gender = String(gender);
     if (gender) { const lower = gender.toLowerCase(); gender = lower[0]?.toUpperCase() + lower.slice(1); }
 
-    // age: prefer explicit age, then birthYear or date-of-birth
-    let age = null;
-    if (p?.age != null) age = Number(p.age);
-    else if (p?.birthYear != null) age = new Date().getFullYear() - Number(p.birthYear);
-    else if (p?.dob || p?.dateOfBirth) {
-      const dob = new Date(p.dob || p.dateOfBirth);
-      if (!Number.isNaN(dob.getTime())) {
-        const diff = Date.now() - dob.getTime();
-        age = Math.floor(diff / (365.25 * 24 * 60 * 60 * 1000));
-      }
-    }
+    const personAge = normalizePersonAge(p);
 
     const linkedAccount = usersByEmail.get(normalizeEmail(p?.email));
     const status = [
@@ -50,7 +41,16 @@ const normalizeParents = (raw, usersByEmail = new Map()) =>
       p,
     ].some(isAccountActive) ? 'Active' : 'Invited';
 
-    return { ...p, id: p.id ?? p.parentId ?? p.parent_id, gender: gender || '', age: age != null ? age : null, status };
+    return {
+      ...personAge,
+      ...p,
+      dateOfBirth: getDateOfBirth(p),
+      age: personAge.age,
+      calculatedAge: personAge.calculatedAge,
+      id: p.id ?? p.parentId ?? p.parent_id,
+      gender: gender || '',
+      status,
+    };
   });
 
 function ParentPage() {
@@ -171,13 +171,20 @@ function ParentPage() {
         email: form.email,
         phoneNumber: form.phoneNumber,
         gender: form.gender,
-        age: form.age ? Number(form.age) : undefined,
+        ...(form.dateOfBirth ? birthDatePayload(form.dateOfBirth) : {}),
       };
       if (isEditing) {
         const res = await updateParent(editingId, payload);
         setParents((current) => current.map((p) => (
           String(p.id) === String(editingId)
-            ? normalizeParents([{ ...p, ...res.data, id: res.data?.id ?? res.data?.parentId ?? editingId }])[0]
+            ? normalizeParents([{
+              ...p,
+              ...payload,
+              ...res.data,
+              dateOfBirth: getDateOfBirth(res.data) || form.dateOfBirth || getDateOfBirth(p),
+              age: res.data?.age ?? payload.age ?? p.age,
+              id: res.data?.id ?? res.data?.parentId ?? editingId,
+            }])[0]
             : p
         )));
       } else {
@@ -249,7 +256,7 @@ function ParentPage() {
       email: parent.email || '',
       phoneNumber: parent.phoneNumber || '',
       gender: parent.gender || '',
-      age: parent.age ?? '',
+      dateOfBirth: getDateOfBirth(parent),
     });
     setEditingId(parent.id);
     setError('');
@@ -353,7 +360,16 @@ function ParentPage() {
               <option value="Other">Other</option>
             </select>
           </label>
-          <input value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })} placeholder="Age" type="number" min="0" />
+          <label>
+            Date of birth
+            <input
+              type="date"
+              value={form.dateOfBirth}
+              max={new Date().toISOString().split('T')[0]}
+              onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })}
+              required={editingId == null}
+            />
+          </label>
           <div className="modal-actions">
             <button type="button" className="secondary" onClick={closeModal}>Cancel</button>
             <button type="submit" disabled={submitting}>{submitting ? (editingId ? 'Saving…' : 'Inviting…') : (editingId ? 'Update Parent' : 'Invite Parent')}</button>

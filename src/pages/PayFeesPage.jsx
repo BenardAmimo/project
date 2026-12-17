@@ -47,6 +47,9 @@ function formatCurrency(value) {
 
 // Must match MAX_AMOUNT in MpesaTransactionService.
 const MAX_PAYMENT = 250000;
+// How long the page keeps asking for a result before it stops and offers a retry.
+const WAIT_LIMIT_MS = 90000;
+const POLL_EVERY_MS = 4000;
 
 function PayFeesPage({ user }) {
   const isParent = normalizeRole(user?.role ?? user?.roles ?? user?.roleName) === 'PARENT';
@@ -63,6 +66,7 @@ function PayFeesPage({ user }) {
   const [paymentFormOpen, setPaymentFormOpen] = useState(false);
   const [amount, setAmount] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('254');
+  // idle | submitting | pending | timeout | success | error
   const [status, setStatus] = useState('idle');
   const [message, setMessage] = useState('');
   const [checkoutRequestId, setCheckoutRequestId] = useState('');
@@ -112,11 +116,14 @@ function PayFeesPage({ user }) {
     return () => { mounted = false; };
   }, [user]);
 
+  // Polls the payment status while a request is pending, and gives up after WAIT_LIMIT_MS.
   useEffect(() => {
     if (status !== 'pending' || !checkoutRequestId) return undefined;
 
     let cancelled = false;
     let timer;
+    const startedAt = Date.now();
+
     const checkStatus = async () => {
       try {
         const response = await getPaymentStatus(checkoutRequestId);
@@ -135,14 +142,34 @@ function PayFeesPage({ user }) {
         if (['FAILED', 'CANCELLED', 'CANCELED', 'REJECTED', 'TIMEOUT'].includes(paymentStatus) || (resultCode != null && String(resultCode) !== '0')) {
           if (cancelled) return;
           setStatus('error');
-          setMessage(payment.message || payment.resultDesc || payment.ResultDesc || 'Payment was not completed. You can try again.');
+          setMessage(
+            payment.message ||
+            payment.resultDescription ||
+            payment.resultDesc ||
+            payment.ResultDesc ||
+            'Payment was not completed. You can try again.'
+          );
+          return;
+        }
+
+        // The server gave up waiting for Safaricom: a person has to look at it.
+        if (paymentStatus === 'NEEDS_REVIEW') {
+          if (cancelled) return;
+          setStatus('timeout');
+          setMessage('We could not confirm this payment with Safaricom. If money left your account, contact the school office with your M-Pesa message.');
           return;
         }
       } catch {
         // Keep waiting; status checks can fail temporarily while the payment is processing.
       }
 
-      if (!cancelled) timer = setTimeout(checkStatus, 4000);
+      if (cancelled) return;
+      if (Date.now() - startedAt >= WAIT_LIMIT_MS) {
+        setStatus('timeout');
+        setMessage('We have not received a confirmation from M-Pesa yet. If you were charged, the payment will appear once Safaricom confirms it.');
+        return;
+      }
+      timer = setTimeout(checkStatus, POLL_EVERY_MS);
     };
 
     checkStatus();
@@ -279,12 +306,52 @@ function PayFeesPage({ user }) {
     }
   };
 
+  const backToFees = () => {
+    setStatus('idle');
+    setMessage('');
+    setCheckoutRequestId('');
+    setReceiptNumber('');
+    setSelectedFundsId(null);
+    setPaymentFormOpen(false);
+    if (selectedStudentId) loadDues(selectedStudentId);
+  };
+
   if (status === 'pending') {
     return (
       <div className="page-card" style={{ minHeight: '60vh', display: 'grid', placeItems: 'center' }}>
         <div className="info-card" role="status" aria-live="polite" style={{ maxWidth: '560px', width: '100%', textAlign: 'center' }}>
           <h2>Waiting for M-Pesa confirmation</h2>
           <p>{message || 'Check your phone and enter your M-Pesa PIN to complete the payment.'}</p>
+          <p style={{ color: '#666', fontSize: '0.9rem' }}>
+            This page stops waiting after about a minute and a half. Do not pay twice.
+          </p>
+          <button type="button" className="secondary" onClick={() => setStatus('timeout')}>
+            Stop waiting
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (status === 'timeout') {
+    return (
+      <div className="page-card" style={{ minHeight: '60vh', display: 'grid', placeItems: 'center' }}>
+        <div className="info-card" role="status" aria-live="polite" style={{ maxWidth: '560px', width: '100%', textAlign: 'center' }}>
+          <h2>Not confirmed yet</h2>
+          <p>{message || 'We have not received a confirmation from M-Pesa yet.'}</p>
+          <p style={{ color: '#666', fontSize: '0.9rem' }}>
+            Check your phone for an M-Pesa message before trying again, so you do not pay twice.
+          </p>
+          <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+            {checkoutRequestId && (
+              <button type="button" onClick={() => { setMessage(''); setStatus('pending'); }}>
+                Check again
+              </button>
+            )}
+            <button type="button" className="secondary" onClick={backToFees}>
+              Back to fees
+            </button>
+          </div>
         </div>
       </div>
     );

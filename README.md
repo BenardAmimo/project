@@ -69,4 +69,44 @@ After signing in, use **Money out** in the sidebar or open `/home/money`.
 Super Admins, Admins, and Bursars can manage finance tasks; Teachers and Staff can view their own pay details;
 Parents can view refund choices and history. Students are not granted access. The pages call the backend's `/money/**`
 endpoints through `VITE_API_BASE_URL`, so configure that variable with the backend base URL before using these features.
-The Money Out **Purchases** tab opens the supplier-application and procurement-request desk; the former supplier-and-expense workflow remains available under **Expenses**.
+The Money Out **Purchases** tab opens the active supplier-application and procurement-request flow. **Expenses** remains for small direct purchases using approved suppliers; quotes and tenders go through **Purchases**.
+
+## Finance cash-flow ledger
+
+The Finance page reads `GET /api/finance/ledger`. The backend must expose the following contract:
+
+```text
+GET /api/finance/ledger?from=2026-01-01&to=2026-12-31&direction=IN&page=0&size=50
+```
+
+`from` and `to` are optional inclusive dates (`YYYY-MM-DD`). `direction` is optional and is `IN` or `OUT`. Page numbering starts at zero. The response is unwrapped JSON:
+
+```json
+{
+  "summary": {
+    "moneyIn": 125000,
+    "moneyOut": 34000,
+    "netCashFlow": 91000,
+    "currency": "KES"
+  },
+  "transactions": [
+    {
+      "id": "receipt-123",
+      "direction": "IN",
+      "category": "SCHOOL_FEES",
+      "description": "Term 1 fees",
+      "counterparty": "Amina Otieno",
+      "method": "MPESA",
+      "reference": "QAB123XYZ",
+      "amount": 25000,
+      "currency": "KES",
+      "occurredAt": "2026-01-12T10:15:00Z"
+    }
+  ],
+  "page": 0,
+  "size": 50,
+  "totalElements": 1
+}
+```
+
+The totals cover the selected date range and include both directions even when the transaction list is filtered by `direction`. The ledger should include only verified receipts and completed payments—not pending fee attempts, unapproved expenses, or payment orders that have not been settled. Existing payment flows should create ledger entries server-side when payment succeeds. Use an idempotency key based on the source transaction so retries/callbacks cannot duplicate entries; preserve corrections as reversing entries rather than deleting posted records. The backend must authorize this endpoint for administrators and bursars.

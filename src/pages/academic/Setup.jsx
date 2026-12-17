@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { academicApi as api } from "../../api/schoolApi";
 import { errorMessage } from "../../api/http";
-import { termDateRange } from "../../termDates";
+import { isDateWithinTerm, termDateRange } from "../../termDates";
 import {
   Alert,
   Badge,
@@ -39,9 +40,17 @@ function Years({ year, setYear }) {
       await reload();
     });
 
+  const promotionBlocker = /no applied promotion decision/i.test(act.error);
+
   return (
     <Card title="Academic years">
-      <Alert>{error || act.error}</Alert>
+      <Alert>{error || (!promotionBlocker && act.error)}</Alert>
+      {promotionBlocker && (
+        <Alert>
+          {act.error}. Go to <Link to="/home/academic/promotions">Promotions</Link> to evaluate students,
+          record their decisions, and apply approved decisions before closing the year.
+        </Alert>
+      )}
       <div className="row">
         <Field label="Name (e.g. 2027)"><input value={f.name} onChange={set("name")} /></Field>
         <Field label="Starts"><input type="date" value={f.startDate} onChange={set("startDate")} /></Field>
@@ -76,7 +85,7 @@ function Years({ year, setYear }) {
           ))}
         </tbody>
       </table>
-      <p className="muted">Select a year (radio) to manage its terms and classes below.</p>
+      <p className="muted">Select a year (radio) to manage its terms below.</p>
     </Card>
   );
 }
@@ -118,6 +127,13 @@ function termProgress(term) {
   const duration = end - start + 86400000;
   const elapsed = today - start + 86400000;
   return { status: "active", progress: Math.round((elapsed / duration) * 100) };
+}
+
+function dateKey(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
 function AcademicCalendar({ year, terms, loading }) {
@@ -180,11 +196,56 @@ function Terms({ year }) {
     [year?.id]
   );
   const [f, setF] = useState({ name: "", startDate: "", endDate: "" });
+  const [today, setToday] = useState(() => dateKey(new Date()));
+  const [autoActivationError, setAutoActivationError] = useState("");
+  const autoActivationAttempts = useRef(new Set());
   const act = useAction();
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  if (!year) return null;
 
   const nextNo = (data?.length ? Math.max(...data.map((t) => t.termNumber)) : 0) + 1;
+
+  useEffect(() => {
+    const now = new Date();
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const timer = window.setTimeout(() => setToday(dateKey(new Date())), midnight - now);
+    return () => window.clearTimeout(timer);
+  }, [today]);
+
+  useEffect(() => {
+    if (loading || !Array.isArray(data)) return;
+
+    const dueTerms = data.filter((term) =>
+      term.next === "ACTIVE" &&
+      term.automatic &&
+      !(term.blockers?.length) &&
+      isDateWithinTerm(today, term) &&
+      !autoActivationAttempts.current.has(String(term.id))
+    );
+    if (!dueTerms.length) return;
+
+    let changed = false;
+    const activateDueTerms = async () => {
+      let firstError = "";
+      for (const term of dueTerms) {
+        const id = String(term.id);
+        autoActivationAttempts.current.add(id);
+        try {
+          await api.advanceTerm(term.id);
+          changed = true;
+        } catch (e) {
+          autoActivationAttempts.current.delete(id);
+          firstError ||= errorMessage(e);
+        }
+      }
+
+      setAutoActivationError(firstError);
+      if (changed) await reload();
+    };
+
+    activateDueTerms();
+  }, [data, loading, reload, today]);
+
+  if (!year) return null;
 
   const move = (t, override) => {
     let body = {};
@@ -202,7 +263,7 @@ function Terms({ year }) {
     <>
       <AcademicCalendar year={year} terms={data || []} loading={loading} />
       <Card title="Terms">
-        <Alert>{error || act.error}</Alert>
+        <Alert>{error || autoActivationError || act.error}</Alert>
         <div className="row">
           <Field label="No."><input value={nextNo} readOnly style={{ width: 70 }} /></Field>
           <Field label="Name"><input value={f.name} onChange={set("name")} placeholder={`Term ${nextNo}`} /></Field>
@@ -306,64 +367,6 @@ function Grades() {
   );
 }
 
-function Classes({ yearId }) {
-  const grades = useLoad(api.gradeLevels);
-  const { data, error, reload } = useLoad(
-    () => (yearId ? api.classrooms(yearId) : Promise.resolve([])),
-    [yearId]
-  );
-  const [f, setF] = useState({ stream: "", gradeLevelId: "" });
-  const act = useAction();
-  if (!yearId) return null;
-  return (
-    <Card title="Academic-year classes">
-      <Alert>{error || act.error}</Alert>
-      <p className="muted">
-        Assign a student to a class on the Students page. Class rosters are shown on the Classes page.
-      </p>
-      <div className="row">
-        <Field label="Grade">
-          <select
-            value={f.gradeLevelId}
-            onChange={(e) => setF({ ...f, gradeLevelId: e.target.value })}
-          >
-            <option value="">Select…</option>
-            {grades.data?.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-          </select>
-        </Field>
-        <Field label="Stream (e.g. East)">
-          <input
-            value={f.stream}
-            onChange={(e) => setF({ ...f, stream: e.target.value })}
-          />
-        </Field>
-        <button
-          disabled={act.busy || !f.gradeLevelId || !f.stream}
-          onClick={() =>
-            act.run(async () => {
-              await api.createClassroom({
-                stream: f.stream,
-                academicYearId: yearId,
-                gradeLevelId: Number(f.gradeLevelId),
-              });
-              setF({ ...f, stream: "" });
-              await reload();
-            })
-          }
-        >
-          Create class
-        </button>
-      </div>
-      {data?.length === 0 && <Empty>No classes in this year yet.</Empty>}
-      <ul>
-        {data?.map((c) => (
-          <li key={c.id}>{c.name} <span className="muted">({c.grade})</span></li>
-        ))}
-      </ul>
-    </Card>
-  );
-}
-
 function Policy() {
   const grades = useLoad(api.gradeLevels);
   const [f, setF] = useState({
@@ -440,7 +443,6 @@ export default function AcademicSetup() {
       <Years year={year} setYear={setYear} />
       <Terms year={year} />
       <Grades />
-      <Classes yearId={year?.id} />
       <Policy />
     </div>
   );

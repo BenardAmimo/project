@@ -3,10 +3,11 @@ import Modal from '../components/Modal';
 import CollapsibleSection from '../components/CollapsibleSection';
 import { getTeachers, createTeacher, updateTeacher, deleteTeacher, resendInvite } from '../api';
 import { isAccountActive } from '../accountStatus';
+import { birthDatePayload, getDateOfBirth, normalizePersonAge } from '../personAge';
 
 const emptyForm = {
   firstName: '', lastName: '', email: '',
-  teacherNo: '', phoneNumber: '', gender: '', age: '',
+  teacherNo: '', phoneNumber: '', gender: '', dateOfBirth: '',
 };
 
 // Turns the backend list into what the page displays.
@@ -18,20 +19,19 @@ const normalizeTeachers = (raw) =>
     if (gender && typeof gender !== 'string') gender = String(gender);
     if (gender) { const lower = gender.toLowerCase(); gender = lower[0]?.toUpperCase() + lower.slice(1); }
 
-    let age = null;
-    if (t?.age != null) age = Number(t.age);
-    else if (t?.birthYear != null) age = new Date().getFullYear() - Number(t.birthYear);
-    else if (t?.dob || t?.dateOfBirth) {
-      const dob = new Date(t.dob || t.dateOfBirth);
-      if (!Number.isNaN(dob.getTime())) {
-        const diff = Date.now() - dob.getTime();
-        age = Math.floor(diff / (365.25 * 24 * 60 * 60 * 1000));
-      }
-    }
+    const personAge = normalizePersonAge(t);
 
     const status = isAccountActive(t) ? 'Active' : 'Invited';
 
-    return { ...t, gender: gender || '', age: age != null ? age : null, status };
+    return {
+      ...personAge,
+      ...t,
+      dateOfBirth: getDateOfBirth(t),
+      gender: gender || '',
+      age: personAge.age,
+      calculatedAge: personAge.calculatedAge,
+      status,
+    };
   });
 
 function TeachersPage() {
@@ -106,12 +106,22 @@ function TeachersPage() {
         teacherNo: form.teacherNo,
         phoneNumber: form.phoneNumber,
         gender: form.gender,
-        age: form.age ? Number(form.age) : undefined,
+        ...(form.dateOfBirth ? birthDatePayload(form.dateOfBirth) : {}),
       };
 
       if (editingId) {
         const res = await updateTeacher(editingId, payload);
-        setTeachers((current) => current.map((t) => (t.teacherId === editingId ? { ...t, ...res.data } : t)));
+        setTeachers((current) => current.map((t) => (
+          t.teacherId === editingId
+            ? normalizeTeachers([{
+              ...t,
+              ...payload,
+              ...res.data,
+              dateOfBirth: getDateOfBirth(res.data) || form.dateOfBirth || getDateOfBirth(t),
+              age: res.data?.age ?? payload.age ?? t.age,
+            }])[0]
+            : t
+        )));
         closeModal();
       } else {
         // Inviting returns only a text message, not the new teacher, so the list is reloaded
@@ -163,7 +173,7 @@ function TeachersPage() {
       teacherNo: teacher.teacherNo || '',
       phoneNumber: teacher.phoneNumber || '',
       gender: teacher.gender || '',
-      age: teacher.age ?? '',
+      dateOfBirth: getDateOfBirth(teacher),
     });
     setEditingId(teacher.teacherId);
     setError('');
@@ -258,7 +268,16 @@ function TeachersPage() {
               <option value="Other">Other</option>
             </select>
           </label>
-          <input value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })} placeholder="Age" type="number" min="0" />
+          <label>
+            Date of birth
+            <input
+              type="date"
+              value={form.dateOfBirth}
+              max={new Date().toISOString().split('T')[0]}
+              onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })}
+              required={editingId == null}
+            />
+          </label>
           <div className="modal-actions">
             <button type="button" className="secondary" onClick={closeModal}>Cancel</button>
             <button type="submit" disabled={submitting}>{submitting ? (editingId ? 'Saving…' : 'Inviting…') : (editingId ? 'Update Teacher' : 'Invite Teacher')}</button>

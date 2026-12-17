@@ -49,12 +49,11 @@ function ScoreForm({ bid, onDone }) {
   );
 }
 
-function Evaluate({ request, onChanged }) {
+function Evaluate({ request, onComplete, completing }) {
   const { data, error, reload } = useLoad(() => api.bids(request.id), [request.id]);
-  const act = useAction();
   return (
     <Card title={request.title} actions={<Badge value={request.status} />}>
-      <Alert>{error || act.error}</Alert>
+      <Alert>{error}</Alert>
       {data?.length === 0 && <Empty>No bids were submitted.</Empty>}
       {data?.map((b) => (
         <div key={b.id} className="card">
@@ -64,15 +63,10 @@ function Evaluate({ request, onChanged }) {
         </div>
       ))}
       <button
-        disabled={act.busy}
-        onClick={() =>
-          act.run(async () => {
-            await api.completeEvaluation(request.id);
-            await onChanged();
-          })
-        }
+        disabled={completing}
+        onClick={() => onComplete(request.id)}
       >
-        Complete evaluation and send to approver
+        Complete evaluation and award top-ranked bid
       </button>
     </Card>
   );
@@ -137,16 +131,49 @@ function Award({ request, onChanged }) {
 export default function Bids({ mode }) {
   const status = mode === "award" ? "EVALUATED" : "BIDDING_CLOSED";
   const { data, error, reload } = useLoad(() => api.requests(status), [status]);
+  const completion = useAction();
+
+  const completeAndAward = (requestId) =>
+    completion.run(async () => {
+      try {
+        await api.completeEvaluation(requestId);
+        const ranking = await api.ranking(requestId);
+        const topBid = Array.isArray(ranking) ? ranking[0]?.bid : null;
+        if (!topBid?.id) {
+          throw new Error("Evaluation completed, but no ranked bid is available to award.");
+        }
+        await api.award(requestId, {
+          bidId: topBid.id,
+          justification: "",
+        });
+      } catch (e) {
+        await reload();
+        throw e;
+      }
+      await reload();
+    }, "Evaluation completed and the top-ranked bid was awarded.");
+
   return (
     <div className="page school-feature">
       <h2>{mode === "award" ? "Award tenders" : "Bid evaluation"}</h2>
       <Alert>{error}</Alert>
+      {mode !== "award" && (
+        <>
+          <Alert>{completion.error}</Alert>
+          <Alert kind="ok">{completion.ok}</Alert>
+        </>
+      )}
       {data?.length === 0 && <Empty>Nothing waiting for you.</Empty>}
       {data?.map((r) =>
         mode === "award" ? (
           <Award key={r.id} request={r} onChanged={reload} />
         ) : (
-          <Evaluate key={r.id} request={r} onChanged={reload} />
+          <Evaluate
+            key={r.id}
+            request={r}
+            onComplete={completeAndAward}
+            completing={completion.busy}
+          />
         )
       )}
     </div>

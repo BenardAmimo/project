@@ -3,6 +3,7 @@ import Modal from '../components/Modal';
 import CollapsibleSection from '../components/CollapsibleSection';
 import { getStudents, createStudent, getParents, getClasses, getUsers, updateStudent, deleteStudent } from '../api';
 import { isAccountActive } from '../accountStatus';
+import { birthDatePayload, getDateOfBirth, normalizePersonAge } from '../personAge';
 
 const normalizeEmail = (email) => (email || '').trim().toLowerCase();
 const getList = (data, key) => {
@@ -11,6 +12,8 @@ const getList = (data, key) => {
 };
 
 const EMPTY_FORM = { firstName: '', lastName: '', parentId: '', classesId: '', gender: '', dateOfBirth: '' };
+
+const normalizeStudent = (student) => normalizePersonAge(student);
 
 function StudentsPage() {
   const [students, setStudents] = useState([]);
@@ -44,7 +47,7 @@ function StudentsPage() {
 
         const data = (r) => (r.status === 'fulfilled' ? r.value.data : null);
 
-        setStudents(getList(data(studentsRes), 'students'));
+        setStudents(getList(data(studentsRes), 'students').map(normalizeStudent));
         const parentList = getList(data(parentsRes), 'parents');
         const usersByEmail = new Map(
           getList(data(usersRes), 'users')
@@ -106,7 +109,7 @@ function StudentsPage() {
       parentId: student.parentId || student.parentId === 0 ? String(student.parentId) : '',
       classesId: student.classesId || student.classesId === 0 ? String(student.classesId) : '',
       gender: student.gender || '',
-      dateOfBirth: student.dateOfBirth || '',
+      dateOfBirth: getDateOfBirth(student),
     });
     setEditingId(student.studentId);
     setError('');
@@ -143,17 +146,34 @@ function StudentsPage() {
       parentId: Number(form.parentId),
       classesId: Number(form.classesId),
       gender: form.gender,
-      dateOfBirth: form.dateOfBirth,
+      ...birthDatePayload(form.dateOfBirth),
     };
 
     try {
       if (editingId) {
         const res = await updateStudent(editingId, payload);
-        setStudents((current) => current.map((s) => (s.studentId === editingId ? res.data : s)));
+        setStudents((current) => current.map((s) => (
+          s.studentId === editingId
+            ? normalizeStudent({
+              ...payload,
+              ...res.data,
+              dateOfBirth: getDateOfBirth(res.data) || payload.dateOfBirth,
+              age: res.data?.age ?? payload.age,
+            })
+            : s
+        )));
         setEditingId(null);
       } else {
         const res = await createStudent(payload);
-        setStudents((current) => [res.data, ...current]);
+        setStudents((current) => [
+          normalizeStudent({
+            ...payload,
+            ...res.data,
+            dateOfBirth: getDateOfBirth(res.data) || payload.dateOfBirth,
+            age: res.data?.age ?? payload.age,
+          }),
+          ...current,
+        ]);
       }
       resetForm();
       setModalOpen(false);

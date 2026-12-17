@@ -69,7 +69,8 @@ closeYear: (id, body) => d(http.post(`/api/academic/years/${id}/close`, body || 
 };
 
 export const promotionApi = {
-  evaluate: (yearId) => d(http.post(`/api/promotions/years/${yearId}/evaluate`)),
+  evaluate: (yearId, classRoomId) =>
+    d(http.post(`/api/promotions/years/${yearId}/classes/${classRoomId}/evaluate`)),
   summary: (yearId) => d(http.get(`/api/promotions/years/${yearId}/summary`)),
   list: (yearId, status) =>
     d(http.get(`/api/promotions/years/${yearId}`, { params: status ? { status } : {} })),

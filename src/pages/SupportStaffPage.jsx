@@ -3,6 +3,7 @@ import Modal from '../components/Modal';
 import CollapsibleSection from '../components/CollapsibleSection';
 import { getSupportStaff, getUsers, createSupportStaff, createSupportStaffProfile, deleteSupportStaff, updateSupportStaff, resendInvite } from '../api';
 import { isAccountActive } from '../accountStatus';
+import { birthDatePayload, getDateOfBirth, normalizePersonAge } from '../personAge';
 
 const emptyForm = {
   firstName: '',
@@ -10,7 +11,7 @@ const emptyForm = {
   email: '',
   workDone: '',
   gender: '',
-  age: '',
+  dateOfBirth: '',
   phoneNumber: '',
   userId: undefined,
 };
@@ -78,6 +79,11 @@ const responseError = (error, fallback) => {
 const normalizeStaff = (raw, usersByEmail = new Map()) =>
   raw.map((member) => {
     const linkedAccount = usersByEmail.get(normalizeEmail(member.email));
+    const personAge = normalizePersonAge({
+      ...member,
+      dateOfBirth: getDateOfBirth(member) || getDateOfBirth(linkedAccount),
+      age: member.age ?? linkedAccount?.age,
+    });
     const status = [
       linkedAccount,
       member.user,
@@ -85,7 +91,7 @@ const normalizeStaff = (raw, usersByEmail = new Map()) =>
       member.userAccount,
       member,
     ].some(isAccountActive) ? 'Active' : 'Invited';
-    return { ...member, status };
+    return { ...personAge, status };
   });
 
 const linkStaffAccounts = (staffRecords, users) => {
@@ -241,12 +247,19 @@ function SupportStaffPage() {
     setNotice('');
     setWarning('');
 
+    const { dateOfBirth, ...profileForm } = form;
     const payload = {
-      ...form,
+      ...profileForm,
       email: form.email.trim(),
       workDone: form.workDone.trim(),
-      age: form.age === '' ? undefined : Number(form.age),
+      ...(dateOfBirth ? birthDatePayload(dateOfBirth) : {}),
     };
+
+    if (!dateOfBirth && editingId === null) {
+      setError('Enter the date of birth.');
+      setSubmitting(false);
+      return;
+    }
 
     if (!payload.workDone) {
       setError('Enter a job title before saving support staff.');
@@ -339,7 +352,7 @@ function SupportStaffPage() {
       email: member.email || '',
       workDone: member.workDone || '',
       gender: member.gender || '',
-      age: member.age ?? '',
+      dateOfBirth: getDateOfBirth(member),
       phoneNumber: member.phoneNumber || '',
       userId: member.user?.userId ?? member.user?.id ?? member.userId,
     });
@@ -364,7 +377,7 @@ function SupportStaffPage() {
       email: member.email || '',
       workDone: member.workDone || '',
       gender: member.gender || '',
-      age: member.age ?? '',
+      dateOfBirth: getDateOfBirth(member),
       phoneNumber: member.phoneNumber || '',
       userId,
     });
@@ -502,13 +515,16 @@ function SupportStaffPage() {
               <option value="OTHER">Other</option>
             </select>
           </label>
-          <input
-            value={form.age}
-            onChange={(e) => setForm({ ...form, age: e.target.value })}
-            placeholder="Age"
-            type="number"
-            min="0"
-          />
+          <label>
+            Date of birth
+            <input
+              type="date"
+              value={form.dateOfBirth}
+              max={new Date().toISOString().split('T')[0]}
+              onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })}
+              required={editingId == null}
+            />
+          </label>
           <input
             value={form.phoneNumber}
             onChange={(e) => setForm({ ...form, phoneNumber: e.target.value })}

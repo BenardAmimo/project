@@ -11,6 +11,8 @@ import {
 } from "../../components/ui";
 
 const STATUSES = ["", "ELIGIBLE", "UNDER_REVIEW", "BLOCKED", "APPROVED", "APPLIED"];
+const classroomIdOf = (classroom) =>
+  classroom.classesId ?? classroom.classRoomId ?? classroom.classId ?? classroom.id;
 
 function Row({ p, onChanged }) {
   const [outcome, setOutcome] = useState(p.outcome || "PROMOTE");
@@ -99,22 +101,32 @@ export default function Promotions() {
               {years.data?.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
             </select>
           </Field>
-          <button
-            disabled={!yearId || act.busy}
-            onClick={() =>
-              act.run(async () => {
-                await api.evaluate(yearId);
-                await refresh();
-              }, "Evaluation finished")
-            }
-          >
-            Run evaluation
-          </button>
         </div>
         <p className="muted">
-          All terms of the year must be closed. Re-running never overwrites a decision you already
-          approved.
+          Evaluate each class after all terms of the year are closed. Re-running never overwrites a
+          decision you already approved.
         </p>
+        {yearId && (
+          <div className="row">
+            {classes.data?.map((classroom) => {
+              const classRoomId = classroomIdOf(classroom);
+              return (
+                <button
+                  key={classRoomId}
+                  disabled={act.busy || !classRoomId}
+                  onClick={() =>
+                    act.run(async () => {
+                      await api.evaluate(yearId, classRoomId);
+                      await refresh();
+                    }, `Evaluation finished for ${classroom.name}`)
+                  }
+                >
+                  Evaluate · {classroom.name}
+                </button>
+              );
+            })}
+          </div>
+        )}
         <Alert>{act.error || years.error}</Alert>
         <Alert kind="ok">{act.ok}</Alert>
         {summary.data && (
@@ -140,13 +152,13 @@ export default function Promotions() {
           <div className="row">
             {classes.data?.map((c) => (
               <button
-                key={c.id}
+                key={classroomIdOf(c)}
                 className="secondary"
-                disabled={act.busy}
+                disabled={act.busy || !classroomIdOf(c)}
                 onClick={() =>
                   act.run(
                     async () => {
-                      const r = await api.approveEligible(yearId, c.id);
+                      const r = await api.approveEligible(yearId, classroomIdOf(c));
                       await refresh();
                       return r;
                     },

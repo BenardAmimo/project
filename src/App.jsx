@@ -222,7 +222,7 @@ function App() {
           <Route path="exam-periods" element={<RoleRoute allowedRoles={['Super Admin', 'Admin']} user={user}><ExamPeriodsPage /></RoleRoute>} />
           <Route path="exam-results" element={<RoleRoute allowedRoles={['Super Admin', 'Admin', 'Teacher']} user={user}><ExamResultsPage /></RoleRoute>} />
           <Route path="reports" element={<RoleRoute allowedRoles={['Super Admin', 'Admin', 'Teacher']} user={user}><ReportsPage /></RoleRoute>} />
-          <Route path="finance" element={<RoleRoute allowedRoles={['Super Admin', 'Admin']} user={user}><FinancePage /></RoleRoute>} />
+          <Route path="finance" element={<RoleRoute allowedRoles={['Super Admin', 'Admin', 'Bursar']} user={user}><FinancePage /></RoleRoute>} />
           <Route path="profile" element={<RoleRoute user={user}><ProfilePage user={user} /></RoleRoute>} />
           <Route path="pay-fees" element={<RoleRoute allowedRoles={['Super Admin', 'Admin', 'Parent']} user={user}><PayFeesPage user={user} /></RoleRoute>} />
           <Route path="my-classes" element={<RoleRoute allowedRoles={['Teacher']} user={user}><MyClassesPage /></RoleRoute>} />
@@ -238,7 +238,7 @@ function App() {
           <Route path="procurement/awards" element={<RoleRoute allowedRoles={['Approver']} user={user}>{lazyPage(Bids, { mode: 'award' })}</RoleRoute>} />
           <Route path="procurement/orders" element={<RoleRoute allowedRoles={['Super Admin', 'Admin', 'Procurement Officer', 'Receiving Officer', 'Finance Officer']} user={user}>{lazyPage(ProcurementOrders)}</RoleRoute>} />
           <Route path="academic/setup" element={<RoleRoute allowedRoles={['Super Admin', 'Admin', 'Registrar']} user={user}>{lazyPage(AcademicSetup)}</RoleRoute>} />
-          <Route path="academic/promotions" element={<RoleRoute allowedRoles={['Academic Officer', 'Registrar']} user={user}>{lazyPage(Promotions)}</RoleRoute>} />
+          <Route path="academic/promotions" element={<RoleRoute allowedRoles={['Super Admin', 'Admin', 'Academic Officer', 'Registrar']} user={user}>{lazyPage(Promotions)}</RoleRoute>} />
         </Route>
         <Route path="*" element={<Navigate to={user ? '/home' : '/login'} replace />} />
       </Routes>

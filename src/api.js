@@ -146,7 +146,7 @@ export const deleteTeacher = (id) => api.delete(`/teacher/${id}`);
 /* Support staff                                                       */
 /* ------------------------------------------------------------------ */
 
-export const getSupportStaff = () => api.get('/staffs');
+export const getSupportStaff = () => api.get('/staff');
 export const createSupportStaffProfile = (person, userId) => {
   const payload = normalizePersonPayload(person);
   const workDone = typeof payload.workDone === 'string' ? payload.workDone.trim() : '';
@@ -169,6 +169,8 @@ export const createSupportStaffProfile = (person, userId) => {
     gender: payload.gender,
     userId: numericUserId,
     age: payload.age,
+    dateOfBirth: payload.dateOfBirth,
+    date_of_birth: payload.date_of_birth,
     phoneNumber: payload.phoneNumber,
   });
 };
@@ -288,6 +290,16 @@ export const getBestStudents = (classId, termId, examType) =>
 /* ------------------------------------------------------------------ */
 
 export const getFinanceSummary = () => api.get('/api/finance/summary');
+export const getFinanceLedger = ({ from, to, direction, page = 0, size = 50 } = {}) =>
+  api.get('/api/finance/ledger', {
+    params: {
+      ...(from ? { from } : {}),
+      ...(to ? { to } : {}),
+      ...(direction ? { direction } : {}),
+      page,
+      size,
+    },
+  });
 
 // Poll after payFees() until status is SUCCESS or FAILED (response: { status, message, receiptNumber }).
 export const getPaymentStatus = (checkoutRequestId) => api.get(`/stkpush/${checkoutRequestId}`);

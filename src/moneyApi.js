@@ -51,14 +51,10 @@ export const moneyApi = {
   approveToken: (id) => d(api.post(`/money/tokens/${id}/approve`)),
   rejectToken: (id, reason) => d(api.post(`/money/tokens/${id}/reject`, { reason })),
 
-  // suppliers and expenses
-  suppliers: () => d(api.get("/money/suppliers")),
-  saveSupplier: (id, body) => d(id ? api.put(`/money/suppliers/${id}`, body) : api.post("/money/suppliers", body)),
+  // expenses
   expenses: () => d(api.get("/money/expenses")),
   expenseRules: () => d(api.get("/money/expenses/rules")),
   createExpense: (body) => d(api.post("/money/expenses", body)),
-  quotes: (id) => d(api.get(`/money/expenses/${id}/quotes`)),
-  addQuote: (id, body) => d(api.post(`/money/expenses/${id}/quotes`, body)),
   award: (id, body) => d(api.post(`/money/expenses/${id}/award`, body)),
   approveExpense: (id) => d(api.post(`/money/expenses/${id}/approve`)),
   rejectExpense: (id, reason) => d(api.post(`/money/expenses/${id}/reject`, { reason })),

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { moneyApi } from "../moneyApi";
+import { procurementApi } from "../api/schoolApi";
 import StaffSelect from "./StaffSelect";
 import { Card, Table, Pill, Err, Field, inputStyle, btn, useLoad, useAct } from "./ui";
 
@@ -18,10 +19,17 @@ const isOwnStaffPayee = (payee, currentUser) => {
 /** Payment details require independent verification; Super Admins can verify others' details after saving. */
 export default function PayeesPage({ isSuperAdmin = false, currentUser = null }) {
   const { data, error, reload } = useLoad(() => moneyApi.payees());
+  const suppliers = useLoad(procurementApi.suppliers);
   const { act, error: aerr, busy } = useAct(reload);
   const [f, setF] = useState(EMPTY);
   const [editingPayee, setEditingPayee] = useState(null);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const setSupplier = (e) => {
+    const supplier = (suppliers.data || []).find((item) => String(item.id) === e.target.value);
+    setF({ ...f, payeeRef: supplier ? String(supplier.id) : "", displayName: supplier?.businessName || "" });
+  };
+  const supplierOptions = suppliers.data || [];
+  const canSave = !busy && (f.payeeType !== "SUPPLIER" || Boolean(f.payeeRef));
 
   const editPayee = (payee) => {
     setEditingPayee(payee);
@@ -75,7 +83,7 @@ export default function PayeesPage({ isSuperAdmin = false, currentUser = null })
 
   return (
     <div>
-      <Err text={error || aerr} />
+      <Err text={[error, suppliers.error && `Suppliers: ${suppliers.error}`, aerr].filter(Boolean).join(" · ")} />
       <Card title={editingPayee ? `Edit payment details · ${editingPayee.displayName || editingPayee.payeeRef}` : "Add or change how someone is paid"}>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
           {editingPayee ? (
@@ -87,10 +95,20 @@ export default function PayeesPage({ isSuperAdmin = false, currentUser = null })
               <Field label="Who"><select style={inputStyle} value={f.payeeType} onChange={set("payeeType")}><option value="STAFF">Staff member</option><option value="SUPPLIER">Supplier</option></select></Field>
               {f.payeeType === "STAFF" ? (
                 <Field label="Staff member"><StaffSelect value={f.payeeRef} onChange={(m) => setF({ ...f, payeeRef: m?.username || "", displayName: m?.name || "" })} /></Field>
-              ) : (<>
-                <Field label="Supplier id (from the Suppliers list)"><input style={inputStyle} value={f.payeeRef} onChange={set("payeeRef")} /></Field>
-                <Field label="Name to show"><input style={inputStyle} value={f.displayName} onChange={set("displayName")} /></Field>
-              </>)}
+              ) : (
+                <Field label="Supplier">
+                  <select style={inputStyle} value={f.payeeRef} onChange={setSupplier} disabled={suppliers.loading}>
+                    <option value="">
+                      {suppliers.loading ? "Loading suppliers…" : supplierOptions.length ? "Choose supplier…" : "No suppliers found"}
+                    </option>
+                    {supplierOptions.map((supplier) => (
+                      <option key={supplier.id} value={supplier.id}>
+                        {supplier.businessName}{supplier.status ? ` (${supplier.status.replaceAll("_", " ")})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              )}
             </>
           )}
           <Field label="Paid by">
@@ -109,12 +127,12 @@ export default function PayeesPage({ isSuperAdmin = false, currentUser = null })
           <Field label="Bank"><input style={inputStyle} value={f.bankName} onChange={set("bankName")} /></Field>
           <Field label="Account number"><input style={inputStyle} value={f.bankAccountNumber} onChange={set("bankAccountNumber")} /></Field>
           <Field label="Account name"><input style={inputStyle} value={f.bankAccountName} onChange={set("bankAccountName")} /></Field></div>}
-        <button style={btn()} disabled={busy} onClick={() => act(async () => { await moneyApi.savePayee(f); clearForm(); })}>{editingPayee ? "Save changes (needs verification)" : "Save (needs verification)"}</button>
+        <button style={btn()} disabled={!canSave} onClick={() => act(async () => { await moneyApi.savePayee(f); clearForm(); })}>{editingPayee ? "Save changes (needs verification)" : "Save (needs verification)"}</button>
         {editingPayee && <button style={btn("ghost")} disabled={busy} onClick={clearForm}>Cancel edit</button>}
         {isSuperAdmin && (
           <button
             style={btn()}
-            disabled={busy}
+            disabled={!canSave}
             onClick={() => act(saveAndVerifyForAnotherPerson)}
           >
             Save and verify
